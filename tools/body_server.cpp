@@ -15,6 +15,8 @@ std::string lower(std::string s) {
 }  // namespace
 
 // Test helper: answers every request with "<METHOD> <path> got <N> bytes: <body>".
+// Special paths: /nolen answers without Content-Length (the end is signalled by closing),
+//                /short promises 100 bytes but sends only a few, then closes.
 int main(int argc, char* argv[]) {
     int port = (argc > 1) ? std::atoi(argv[1]) : 9200;
     try {
@@ -41,11 +43,19 @@ int main(int argc, char* argv[]) {
                         body.append(buf, n);
                     }
 
-                    std::string reply = head.substr(0, head.find(" HTTP/")) + " got " +
-                                        std::to_string(body.size()) + " bytes: " +
-                                        body.substr(0, 100) + "\n";
-                    c.send_all("HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(reply.size()) +
-                               "\r\nConnection: close\r\n\r\n" + reply);
+                    std::string method_path = head.substr(0, head.find(" HTTP/"));
+                    std::string reply = method_path + " got " + std::to_string(body.size()) +
+                                        " bytes: " + body.substr(0, 100) + "\n";
+
+                    if (method_path.find(" /short") != std::string::npos) {
+                        c.send_all("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n"
+                                   "Connection: close\r\n\r\nshort\n");
+                    } else if (method_path.find(" /nolen") != std::string::npos) {
+                        c.send_all("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + reply);
+                    } else {
+                        c.send_all("HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(reply.size()) +
+                                   "\r\nConnection: close\r\n\r\n" + reply);
+                    }
                 } catch (const std::exception&) {
                 }
             }).detach();

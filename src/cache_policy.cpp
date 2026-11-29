@@ -69,7 +69,7 @@ bool body_is_complete(const ResponseHead& head, const std::string& response) {
         if (!parse_number(cl->second, expected)) return false;
         return static_cast<long long>(body_size) == expected;
     }
-    return true;  // body ends when the connection closes: we cannot tell if it was cut short
+    return false;  // no length information: we cannot tell if it was cut short, nor replay it on a kept-alive connection
 }
 
 }  // namespace
@@ -95,7 +95,7 @@ CacheDecision decide_cache(const HttpRequest& req, const std::string& response,
     if (cc.count("private")) return reject("private");
     if (cc.count("no-cache")) return reject("no-cache");  // we cannot revalidate yet
 
-    if (!body_is_complete(*head, response)) return reject("incomplete body");
+    if (!body_is_complete(*head, response)) return reject("incomplete body or no length information");
 
     std::chrono::seconds ttl = default_ttl;
     auto sm = cc.find("s-maxage");  // shared caches (like us) prefer s-maxage

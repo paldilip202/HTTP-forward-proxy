@@ -54,9 +54,9 @@ int main() {
         auto d = decide_cache(req, response(200, {"Transfer-Encoding: chunked"}, "5\r\nhello\r\n0\r\n\r\n"));
         CHECK(d.cacheable);
     }
-    {   // no length information at all: allowed (known limitation, cannot detect a cut-short body)
+    {   // no length information at all: not cached (cannot detect a cut-short body or replay it)
         auto d = decide_cache(req, response(200, {}, "hello"));
-        CHECK(d.cacheable);
+        CHECK(!d.cacheable);
     }
 
     const std::vector<std::string> must_not_cache = {

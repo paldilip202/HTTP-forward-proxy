@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <sstream>
+#include <set>
 
 namespace {
 
@@ -54,4 +55,57 @@ std::optional<ResponseHead> parse_response_head(const std::string& response) {
         else it->second += ", " + value;  // repeated header: join the values
     }
     return head;
+}
+
+
+ResponseFraming response_framing(const ResponseHead& head, const std::string& request_method) {
+    ResponseFraming f;
+    if (request_method == "HEAD" || (head.status >= 100 && head.status < 200) ||
+        head.status == 204 || head.status == 304) {
+        f.kind = ResponseFraming::Kind::NoBody;  // these never have a body
+        return f;
+    }
+    auto te = head.headers.find("transfer-encoding");
+    if (te != head.headers.end() && lower(te->second).find("chunked") != std::string::npos) {
+        f.kind = ResponseFraming::Kind::Chunked;  // chunked wins over Content-Length
+        return f;
+    }
+    auto cl = head.headers.find("content-length");
+    if (cl != head.headers.end()) {
+        const std::string& s = cl->second;
+        bool digits = !s.empty() && s.size() <= 15;
+        for (char c : s)
+            if (!std::isdigit(static_cast<unsigned char>(c))) digits = false;
+        if (digits) {
+            f.kind = ResponseFraming::Kind::Length;
+            f.length = static_cast<std::size_t>(std::stoull(s));
+        }
+    }
+    return f;  // otherwise UntilClose
+}
+
+std::string rewrite_response_head(const std::string& head, const char* connection_value) {
+    static const std::set<std::string> connection_headers = {"connection", "keep-alive",
+                                                             "proxy-connection"};
+    std::string out;
+    std::size_t pos = 0;
+    bool first = true;  // the first line is the status line: always kept
+    while (pos < head.size()) {
+        std::size_t e = head.find("\r\n", pos);
+        if (e == std::string::npos) e = head.size();
+        std::string line = head.substr(pos, e - pos);
+        pos = (e == head.size()) ? e : e + 2;
+        if (line.empty()) break;  // blank line: end of the head
+        if (!first) {
+            std::size_t colon = line.find(':');
+            if (colon != std::string::npos &&
+                connection_headers.count(lower(trim(line.substr(0, colon)))))
+                continue;
+        }
+        first = false;
+        out += line + "\r\n";
+    }
+    if (connection_value) out += std::string("Connection: ") + connection_value + "\r\n";
+    out += "\r\n";
+    return out;
 }

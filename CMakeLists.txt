@@ -27,7 +27,7 @@ foreach(tool slow_server echo_server body_server)
 endforeach()
 
 enable_testing()
-foreach(t http_request lru_cache thread_pool cache_policy tunnel socket)
+foreach(t http_request http_response lru_cache thread_pool cache_policy tunnel socket)
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} PRIVATE netcore)
   add_test(NAME ${t} COMMAND test_${t})
