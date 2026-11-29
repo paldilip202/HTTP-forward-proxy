@@ -12,7 +12,8 @@ add_library(netcore
   src/http_response.cpp
   src/cache_policy.cpp
   src/lru_cache.cpp
-  src/thread_pool.cpp)
+  src/thread_pool.cpp
+  src/tunnel.cpp)
 target_include_directories(netcore PUBLIC src)
 target_compile_options(netcore PUBLIC -Wall -Wextra -Wpedantic)
 target_link_libraries(netcore PUBLIC Threads::Threads)
@@ -20,11 +21,13 @@ target_link_libraries(netcore PUBLIC Threads::Threads)
 add_executable(proxy src/main.cpp)
 target_link_libraries(proxy PRIVATE netcore)
 
-add_executable(slow_server tools/slow_server.cpp)
-target_link_libraries(slow_server PRIVATE netcore)
+foreach(tool slow_server echo_server)
+  add_executable(${tool} tools/${tool}.cpp)
+  target_link_libraries(${tool} PRIVATE netcore)
+endforeach()
 
 enable_testing()
-foreach(t http_request lru_cache thread_pool cache_policy)
+foreach(t http_request lru_cache thread_pool cache_policy tunnel)
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} PRIVATE netcore)
   add_test(NAME ${t} COMMAND test_${t})
