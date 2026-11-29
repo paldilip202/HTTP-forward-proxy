@@ -12,6 +12,26 @@ static int failures = 0;
     } while (0)
 
 int main() {
+    {   // request body length
+        auto none = parse_request("GET http://example.com/ HTTP/1.1\r\n\r\n");
+        CHECK(none.has_value() && request_body_length(*none) == 0u);
+        auto post = parse_request("POST http://example.com/ HTTP/1.1\r\nContent-Length: 11\r\n\r\n");
+        CHECK(post.has_value() && request_body_length(*post) == 11u);
+        auto bad = parse_request("POST http://example.com/ HTTP/1.1\r\nContent-Length: abc\r\n\r\n");
+        CHECK(bad.has_value() && !request_body_length(*bad).has_value());
+    }
+    {   // two Content-Length headers could be abused for request smuggling: reject
+        CHECK(!parse_request("POST http://example.com/ HTTP/1.1\r\n"
+                             "Content-Length: 3\r\nContent-Length: 4\r\n\r\n").has_value());
+    }
+    {   // Expect is answered by the proxy itself, not forwarded; the body length is kept
+        auto r = parse_request("POST http://example.com/a HTTP/1.1\r\n"
+                               "Expect: 100-continue\r\nContent-Length: 3\r\n\r\n");
+        CHECK(r.has_value());
+        std::string up = build_upstream_request(*r);
+        CHECK(up.find("expect") == std::string::npos);
+        CHECK(up.find("content-length: 3\r\n") != std::string::npos);
+    }
     {   // cache keys ignore host case and unrelated headers
         auto a = parse_request("GET http://Example.COM/x HTTP/1.1\r\nUser-Agent: one\r\n\r\n");
         auto b = parse_request("GET http://example.com/x HTTP/1.1\r\nUser-Agent: two\r\n\r\n");

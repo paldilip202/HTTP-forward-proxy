@@ -84,7 +84,14 @@ int main() {
         CHECK(c.get("a") == nullptr);       // 10 s: expired
         CHECK(c.entry_count() == 0 && c.size_bytes() == 0);  // and its bytes are released
     }
-    
+    {   // erase removes an entry and releases its bytes
+        LruCache c(1000, 500);
+        c.put("a", "hello");
+        CHECK(c.erase("a"));
+        CHECK(!c.erase("a"));
+        CHECK(c.get("a") == nullptr);
+        CHECK(c.entry_count() == 0 && c.size_bytes() == 0);
+    }
     if (failures == 0) std::cout << "all checks passed\n";
     return failures == 0 ? 0 : 1;
 }

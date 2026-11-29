@@ -2,6 +2,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <cstddef>
 
 struct HttpRequest {
     std::string method;   // "GET", "CONNECT", ...
@@ -25,3 +26,6 @@ std::string build_upstream_request(const HttpRequest& req);
 // Identifies "the same page": method + lowercase host + port + path.
 // Unrelated headers (User-Agent, Cookie, ...) are deliberately ignored.
 std::string cache_key(const HttpRequest& req);
+
+// Declared body size: 0 if there is no Content-Length header, nullopt if it is not a valid number.
+std::optional<std::size_t> request_body_length(const HttpRequest& req);

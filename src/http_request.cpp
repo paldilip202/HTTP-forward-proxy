@@ -64,7 +64,10 @@ std::optional<HttpRequest> parse_request(const std::string& raw) {
         pos = e + 2;
         std::size_t colon = line.find(':');
         if (colon == std::string::npos || colon == 0) return std::nullopt;
-        req.headers[lower(trim(line.substr(0, colon)))] = trim(line.substr(colon + 1));
+        
+        std::string name = lower(trim(line.substr(0, colon)));
+        if (name == "content-length" && req.headers.count(name)) return std::nullopt;  // two lengths: smuggling risk
+        req.headers[name] = trim(line.substr(colon + 1));
     }
 
     // 3) work out host, port, path from the target
@@ -93,7 +96,7 @@ std::string build_upstream_request(const HttpRequest& req) {
     // (identity) bodies and every client can be served from the same cached copy.
     static const std::set<std::string> dropped = {
         "connection", "proxy-connection", "keep-alive", "proxy-authorization",
-        "te", "trailer", "transfer-encoding", "upgrade", "host", "accept-encoding"};
+        "te", "trailer", "transfer-encoding", "upgrade", "host", "accept-encoding", "expect"};
 
     std::string host_header = req.host;
     if (req.port != 80) host_header += ":" + std::to_string(req.port);
@@ -111,4 +114,15 @@ std::string build_upstream_request(const HttpRequest& req) {
 
 std::string cache_key(const HttpRequest& req) {
     return req.method + " " + lower(req.host) + ":" + std::to_string(req.port) + req.path;
+}
+
+
+std::optional<std::size_t> request_body_length(const HttpRequest& req) {
+    auto it = req.headers.find("content-length");
+    if (it == req.headers.end()) return std::size_t{0};
+    const std::string& s = it->second;
+    if (s.empty() || s.size() > 15) return std::nullopt;
+    for (char c : s)
+        if (!std::isdigit(static_cast<unsigned char>(c))) return std::nullopt;
+    return static_cast<std::size_t>(std::stoull(s));
 }

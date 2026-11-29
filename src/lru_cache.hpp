@@ -24,6 +24,9 @@ public:
     // Stores the value for `ttl` (default 1 hour). Returns false if the entry is too big.
     bool put(const std::string& key, std::string value,
              std::chrono::seconds ttl = std::chrono::hours(1));
+    
+    // Removes an entry. Returns false if it was not there.
+    bool erase(const std::string& key);         
 
     std::size_t size_bytes() const;
     std::size_t entry_count() const;

@@ -69,3 +69,14 @@ std::size_t LruCache::misses() const {
     std::lock_guard<std::mutex> lock(mu_);
     return misses_;
 }
+
+
+bool LruCache::erase(const std::string& key) {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it = index_.find(key);
+    if (it == index_.end()) return false;
+    total_ -= it->second->cost;
+    order_.erase(it->second);
+    index_.erase(it);
+    return true;
+}
